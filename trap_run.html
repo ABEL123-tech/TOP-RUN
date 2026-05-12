@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TRAP RUN 🤡</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;900&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { background:#1a1a2e; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; overflow:hidden; font-family:'Fredoka One',cursive; }
+  #gameWrapper { position:relative; width:900px; height:550px; }
+  canvas { display:block; border-radius:12px; border:3px solid #ff6b6b; box-shadow:0 0 40px #ff6b6b44; }
+  #ui { position:absolute; top:0; left:0; width:100%; pointer-events:none; }
+  #deathMsg { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); font-size:42px; font-weight:900; color:#fff; text-shadow:3px 3px 0 #000; display:none; z-index:10; text-align:center; animation:popIn .3s ease; pointer-events:none; }
+  #levelTitle { position:absolute; top:15px; left:50%; transform:translateX(-50%); font-size:22px; color:#fff; text-shadow:2px 2px 0 #000; background:rgba(0,0,0,.5); padding:5px 18px; border-radius:20px; pointer-events:none; }
+  #deathCount { position:absolute; top:15px; right:15px; font-size:18px; color:#ff6b6b; text-shadow:1px 1px 0 #000; background:rgba(0,0,0,.5); padding:4px 12px; border-radius:12px; pointer-events:none; }
+  #jumpScare { position:absolute; top:0; left:0; width:100%; height:100%; display:none; background:rgba(255,0,0,.85); z-index:20; align-items:center; justify-content:center; flex-direction:column; border-radius:9px; pointer-events:none; }
+  #jumpScare .jtext { font-size:72px; color:#fff; text-shadow:5px 5px 0 #000; animation:shake .1s infinite; }
+  #glitch { position:absolute; top:0; left:0; width:100%; height:100%; display:none; background:rgba(0,255,255,.15); z-index:15; border-radius:9px; pointer-events:none; }
+  #trollPopup { position:absolute; top:30%; left:50%; transform:translateX(-50%); background:#fff; border:4px solid #000; border-radius:16px; padding:16px 32px; font-size:28px; color:#333; display:none; z-index:25; text-align:center; min-width:300px; box-shadow:6px 6px 0 #000; }
+  #startScreen, #winScreen { position:absolute; top:0; left:0; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(135deg,#ff6b6b,#feca57,#48dbfb,#ff9ff3); border-radius:9px; z-index:50; }
+  #startScreen h1 { font-size:80px; color:#fff; text-shadow:5px 5px 0 #000; animation:bounce 1s infinite alternate; }
+  #startScreen p { font-size:24px; color:#fff; text-shadow:2px 2px 0 #000; margin:10px 0; }
+  #startScreen button, #winScreen button { font-family:'Fredoka One',cursive; font-size:28px; margin-top:20px; padding:14px 40px; border:4px solid #000; border-radius:14px; background:#fff; cursor:pointer; box-shadow:5px 5px 0 #000; transition:transform .1s; }
+  #startScreen button:hover, #winScreen button:hover { transform:translate(-2px,-2px); box-shadow:7px 7px 0 #000; }
+  #winScreen { background:linear-gradient(135deg,#6c5ce7,#00cec9,#fdcb6e); }
+  #winScreen h1 { font-size:60px; color:#fff; text-shadow:4px 4px 0 #000; text-align:center; }
+  #winScreen p { font-size:22px; color:#fff; text-shadow:2px 2px 0 #000; margin:8px 0; }
+  #controlsHint { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); font-size:13px; color:rgba(255,255,255,.7); background:rgba(0,0,0,.4); padding:4px 14px; border-radius:10px; pointer-events:none; }
+  @keyframes bounce { from{transform:translateY(0)} to{transform:translateY(-20px)} }
+  @keyframes popIn { from{transform:translate(-50%,-50%) scale(0)} to{transform:translate(-50%,-50%) scale(1)} }
+  @keyframes shake { 0%{transform:translate(-50%,-50%) rotate(-3deg)} 100%{transform:translate(-50%,-50%) rotate(3deg)} }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="c" width="900" height="550"></canvas>
+  <div id="ui">
+    <div id="levelTitle">Level 1: Welcome 😇</div>
+    <div id="deathCount">Deaths: 0</div>
+    <div id="deathMsg"></div>
+    <div id="jumpScare"><div class="jtext">👁️</div></div>
+    <div id="glitch"></div>
+    <div id="trollPopup"></div>
+  </div>
+  <div id="startScreen">
+    <h1>🤡 TRAP RUN</h1>
+    <p>A totally fair platformer 😇</p>
+    <p style="font-size:16px;opacity:.8">WASD / Arrow keys = Move &nbsp;|&nbsp; SPACE = Jump</p>
+    <button onclick="startGame()">PLAY (if you dare 😈)</button>
+  </div>
+  <div id="winScreen" style="display:none;">
+    <h1>YOU WIN!!! 🎉🎊</h1>
+    <p>Wait for it...</p>
+  </div>
+  <div id="controlsHint">WASD / Arrows = Move | SPACE = Jump | R = Restart Level</div>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+const W = 900, H = 550;
+
+// Audio context
+let audioCtx = null;
+function getAudio() { if (!audioCtx) audioCtx = new (window.AudioContext||window.webkitAudioContext)(); return audioCtx; }
+function playTone(freq, dur, type='sine', vol=0.3) {
+  try {
+    const ac = getAudio(); const g = ac.createGain(); const o = ac.createOscillator();
+    o.type = type; o.frequency.value = freq; g.gain.value = vol;
+    g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + dur);
+  } catch(e){}
+}
+function playHonk() {
+  playTone(200, 0.15, 'sawtooth', 0.4);
+  setTimeout(()=>playTone(150, 0.2, 'sawtooth', 0.4), 120);
+  setTimeout(()=>playTone(100, 0.3, 'sawtooth', 0.4), 260);
+}
+function playBoom() { playTone(80, 0.5, 'square', 0.5); playTone(60, 0.8, 'sine', 0.3); }
+function playPickup() { playTone(600, 0.1); setTimeout(()=>playTone(800,0.1),100); }
+function playSpring() { for(let i=0;i<5;i++) setTimeout(()=>playTone(300+i*80,0.08,'sine',0.2),i*40); }
+
+// Input
+const keys = {};
+document.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if(['Space','ArrowUp','ArrowLeft','ArrowRight','ArrowDown'].includes(e.code)) e.preventDefault();
+  if(e.code==='KeyR') respawnPlayer();
+});
+document.addEventListener('keyup', e => { keys[e.code] = false; });
+
+// Game state
+let deaths = 0;
+let currentLevel = 0;
+let gameStarted = false;
+let playerDead = false;
+let deathTimer = 0;
+let deathMsgShown = false;
+let cam = {x:0, y:0};
+let glitchTimer = 0;
+let jumpScareCooldown = 0;
+let winPhase = 0; // 0=playing, 1=fake win, 2=real win
+
+const DEATH_MESSAGES = [
+  "Skill issue 🤡","Trust me bro 😭","HONK 💀","Bro got baited 😈",
+  "Almost… NOT.","Too slow 💀","L + ratio 🤣","Did you really think?? 😂",
+  "Cope 😂","BRUH moment 💀","You're built different... badly 🤡","Get good nerd 😈",
+];
+
+// Player
+let player = { x:80, y:300, vx:0, vy:0, w:28, h:36, onGround:false, jumping:false, crouching:false, coyote:0, jumpBuffer:0 };
+
+// Camera
+function updateCamera() {
+  const tx = player.x - W/2 + player.w/2;
+  const ty = player.y - H/2 + player.h/2;
+  cam.x += (tx - cam.x) * 0.1;
+  cam.y += (ty - cam.y) * 0.08;
+  cam.x = Math.max(0, Math.min(cam.x, currentLevelData().width - W));
+  cam.y = Math.max(0, Math.min(cam.y, currentLevelData().height - H));
+}
+
+// Level definitions
+function mkP(x,y,w,h,opts={}) { return {x,y,w,h,type:'solid', color:'#4ecdc4', ...opts}; }
+function mkSpike(x,y,w,dir='up') { return {x,y,w,h:16,type:'spike',dir,active:true}; }
+function mkCoin(x,y,trap=false) { return {x,y,r:10,type:'coin',trap,collected:false,active:true}; }
+function mkSaw(x,y,path,speed=1.5) { return {x,y,ox:x,oy:y,r:18,type:'saw',path,t:0,speed}; }
+function mkCheckpoint(x,y,fake=false) { return {x,y,w:20,h:40,type:'checkpoint',fake,activated:false}; }
+function mkSign(x,y,text) { return {x,y,w:60,h:40,type:'sign',text}; }
+function mkDoor(x,y,dest) { return {x,y,w:30,h:50,type:'door',dest}; }
+function mkSpeedPad(x,y,vx,vy) { return {x,y,w:60,h:12,type:'speedpad',vx,vy}; }
+function mkFlag(x,y,fake=false) { return {x,y,w:30,h:50,type:'flag',fake}; }
+
+const LEVELS = [
+  // Level 1: Welcome
+  {
+    name:"Level 1: Welcome 😇", width:2000, height:600, bg:'#87CEEB', bgGrad:['#87CEEB','#98d8f0'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,250,20,{color:'#6bcb77'}),
+      mkP(300,380,150,20,{color:'#6bcb77'}),
+      mkP(500,340,150,20,{color:'#6bcb77'}),
+      mkP(700,300,180,20,{color:'#6bcb77'}),
+      mkP(950,260,200,20,{color:'#6bcb77'}),
+      mkP(1200,220,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2000,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkSpike(1340,204,60),
+      mkFlag(1700,170,false),
+    ],
+    traps:[
+      {type:'popupSpike', x:1300, y:204, w:60, h:16, triggered:false, timer:0, visible:false, triggerX:1150},
+    ]
+  },
+  // Level 2: Fake Floor
+  {
+    name:"Level 2: Fake Floor 😏", width:2400, height:600, bg:'#ffe066', bgGrad:['#ffe066','#fff3b0'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,200,20,{color:'#6bcb77'}),
+      mkP(250,380,100,20,{color:'#ff6b6b', disappear:true, timer:0, visible:true, delay:1.2}),
+      mkP(400,340,100,20,{color:'#ff6b6b', disappear:true, timer:0, visible:true, delay:1.2}),
+      mkP(550,300,100,20,{color:'#ff6b6b', disappear:true, timer:0, visible:true, delay:1.0}),
+      mkP(700,260,100,20,{color:'#ff6b6b', disappear:true, timer:0, visible:true, delay:1.0}),
+      mkP(860,220,130,20,{color:'#6bcb77'}),
+      mkP(1050,250,120,20,{color:'#ff6b6b', disappear:true, timer:0, visible:true, delay:0.8}),
+      mkP(1230,210,200,20,{color:'#6bcb77'}),
+      mkP(1500,170,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2400,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      {type:'pit', x:800, y:380, w:60, h:200},
+      mkFlag(1720,120,false),
+    ],
+    traps:[]
+  },
+  // Level 3: Coin Trap
+  {
+    name:"Level 3: The Coin Trap 🪙", width:2200, height:600, bg:'#ffd6e7', bgGrad:['#ffd6e7','#ffe8f0'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,200,20,{color:'#6bcb77'}),
+      mkP(600,340,200,20,{color:'#6bcb77'}),
+      mkP(850,300,200,20,{color:'#6bcb77'}),
+      mkP(1100,260,200,20,{color:'#6bcb77'}),
+      mkP(1350,220,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2200,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkCoin(380,350,false), mkCoin(430,350,true), mkCoin(480,350,false),
+      mkCoin(630,310,true), mkCoin(680,310,false), mkCoin(730,310,true),
+      mkCoin(880,270,false), mkCoin(930,270,false), mkCoin(980,270,true),
+      mkCoin(1130,230,true), mkCoin(1180,230,false), mkCoin(1230,230,true),
+      mkCoin(1380,190,false), mkCoin(1430,190,false), mkCoin(1480,190,false),
+      mkFlag(1900,170,false),
+    ],
+    traps:[]
+  },
+  // Level 4: Trust Me
+  {
+    name:"Level 4: Trust Me 😄", width:2200, height:600, bg:'#c8f7c5', bgGrad:['#c8f7c5','#e0fad9'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,150,20,{color:'#6bcb77'}),
+      mkP(550,380,200,20,{color:'#ff6b6b'}),
+      mkP(800,350,100,20,{color:'#6bcb77',secret:true}),
+      mkP(950,310,150,20,{color:'#6bcb77'}),
+      mkP(1150,270,200,20,{color:'#6bcb77'}),
+      mkP(1400,230,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2200,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkSign(560,330,"TRUST ME 😄👉"),
+      mkSpike(550,364,200),
+      mkFlag(1650,180,false),
+    ],
+    traps:[]
+  },
+  // Level 5: Invisible Wall
+  {
+    name:"Level 5: Invisible Wall 👁️", width:2200, height:600, bg:'#d8b4fe', bgGrad:['#d8b4fe','#ede9fe'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,150,20,{color:'#6bcb77'}),
+      mkP(550,340,200,20,{color:'#6bcb77'}),
+      mkP(800,300,200,20,{color:'#6bcb77'}),
+      mkP(1050,260,200,20,{color:'#6bcb77'}),
+      mkP(1300,220,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2200,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      {type:'inviswall', x:490, y:200, w:20, h:200},
+      {type:'inviswall', x:750, y:160, w:20, h:200},
+      mkFlag(1550,170,false),
+    ],
+    traps:[]
+  },
+  // Level 6: Checkpoint Betrayal
+  {
+    name:"Level 6: Checkpoint Betrayal 💀", width:2400, height:600, bg:'#ffeaa7', bgGrad:['#ffeaa7','#fff5c8'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,120,20,{color:'#6bcb77'}),
+      mkP(520,340,120,20,{color:'#6bcb77'}),
+      mkP(700,300,120,20,{color:'#6bcb77'}),
+      mkP(880,260,120,20,{color:'#6bcb77'}),
+      mkP(1060,220,200,20,{color:'#6bcb77'}),
+      mkP(1310,200,80,20,{color:'#6bcb77'}),
+      mkP(1450,180,200,20,{color:'#6bcb77'}),
+      mkP(1700,160,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2400,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkCheckpoint(750,248,true),
+      mkCheckpoint(1500,128,false),
+      mkSpike(1310,184,80),
+      mkFlag(1950,110,false),
+    ],
+    traps:[]
+  },
+  // Level 7: Speed Boost Troll
+  {
+    name:"Level 7: Speed Boost 🚀", width:2400, height:600, bg:'#a8edea', bgGrad:['#a8edea','#d4f8f7'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,200,20,{color:'#6bcb77'}),
+      mkP(600,420,120,20,{color:'#6bcb77'}),
+      mkP(780,420,120,20,{color:'#6bcb77'}),
+      mkP(960,380,200,20,{color:'#6bcb77'}),
+      mkP(1220,340,300,20,{color:'#6bcb77'}),
+      mkP(1580,300,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2400,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkSpeedPad(380,368,18,-12),
+      mkSpeedPad(640,408,18,-10),
+      mkSaw(830,340,[{x:830,y:340},{x:930,y:340}],2),
+      mkSaw(1270,260,[{x:1270,y:260},{x:1470,y:260}],2.5),
+      mkFlag(1820,250,false),
+    ],
+    traps:[]
+  },
+  // Level 8: Fake Finish
+  {
+    name:"Level 8: The Fake Finish 🏁", width:2200, height:600, bg:'#ffd3b6', bgGrad:['#ffd3b6','#ffe8d6'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,300,20,{color:'#6bcb77'}),
+      mkP(350,380,150,20,{color:'#6bcb77'}),
+      mkP(550,340,150,20,{color:'#6bcb77'}),
+      mkP(750,300,150,20,{color:'#6bcb77'}),
+      mkP(950,260,150,20,{color:'#6bcb77'}),
+      mkP(1150,220,200,20,{color:'#6bcb77'}),
+      mkP(1400,180,300,20,{color:'#6bcb77'}),
+      mkP(0,550,2200,20,{color:'#3d6b3a'}),
+    ],
+    objects:[
+      mkFlag(1000,208,true),
+      mkFlag(1600,128,false),
+    ],
+    traps:[]
+  },
+  // Level 9: Jumpscare Stage
+  {
+    name:"Level 9: Jumpscare Stage 👻", width:2200, height:600, bg:'#2d3436', bgGrad:['#2d3436','#1a1a2e'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,200,20,{color:'#636e72'}),
+      mkP(260,380,120,20,{color:'#636e72'}),
+      mkP(440,340,120,20,{color:'#636e72'}),
+      mkP(620,300,120,20,{color:'#636e72'}),
+      mkP(800,260,120,20,{color:'#636e72'}),
+      mkP(980,220,120,20,{color:'#636e72'}),
+      mkP(1160,180,200,20,{color:'#636e72'}),
+      mkP(1420,160,300,20,{color:'#636e72'}),
+      mkP(0,550,2200,20,{color:'#2d3436'}),
+    ],
+    objects:[
+      mkSpike(300,364,120),
+      mkSpike(480,324,120),
+      mkSaw(660,240,[{x:660,y:240},{x:760,y:240}],3),
+      mkSaw(1020,160,[{x:1020,y:160},{x:1120,y:160}],3.5),
+      mkFlag(1680,110,false),
+    ],
+    traps:[],
+    scary:true
+  },
+  // Level 10: FINAL PAIN
+  {
+    name:"Level 10: FINAL PAIN 😈", width:3000, height:600, bg:'#ff6b6b', bgGrad:['#ff6b6b','#ff8e53'],
+    spawnX:80, spawnY:340,
+    platforms:[
+      mkP(0,420,200,20,{color:'#fff'}),
+      mkP(250,380,100,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.6}),
+      mkP(400,340,100,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.5}),
+      mkP(550,380,80,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.4}),
+      mkP(680,320,100,20,{color:'#fff'}),
+      mkP(830,280,100,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.7}),
+      mkP(980,240,100,20,{color:'#fff'}),
+      mkP(1130,200,100,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.5}),
+      mkP(1280,160,120,20,{color:'#fff'}),
+      mkP(1450,200,80,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.4}),
+      mkP(1580,140,100,20,{color:'#fff'}),
+      mkP(1730,100,200,20,{color:'#fff'}),
+      mkP(1990,80,200,20,{color:'#fff'}),
+      mkP(2250,120,100,20,{color:'#fff',disappear:true,timer:0,visible:true,delay:0.3}),
+      mkP(2400,80,300,20,{color:'#fff'}),
+      mkP(0,550,3000,20,{color:'#c0392b'}),
+    ],
+    objects:[
+      mkSpike(280,364,100), mkSpike(680,304,100), mkSpike(1730,84,200),
+      mkSaw(850,220,[{x:850,y:220},{x:950,y:220}],4),
+      mkSaw(1150,140,[{x:1150,y:140},{x:1250,y:140}],4.5),
+      mkSaw(2050,40,[{x:2050,y:40},{x:2190,y:40}],5),
+      mkSaw(2430,40,[{x:2430,y:40},{x:2680,y:40}],4),
+      mkFlag(2650,30,false),
+    ],
+    traps:[], chaos:true
+  }
+];
+
+let checkpointX = -1, checkpointY = -1;
+let levelData = null;
+let objects = [];
+let platformsState = [];
+let sawsState = [];
+let coinsState = [];
+let checkpointsState = [];
+let trapsState = [];
+
+function currentLevelData() { return levelData; }
+
+function loadLevel(idx) {
+  const ld = JSON.parse(JSON.stringify(LEVELS[idx]));
+  levelData = ld;
+  platformsState = ld.platforms || [];
+  objects = ld.objects || [];
+  sawsState = objects.filter(o=>o.type==='saw');
+  coinsState = objects.filter(o=>o.type==='coin');
+  checkpointsState = objects.filter(o=>o.type==='checkpoint');
+  trapsState = ld.traps || [];
+  checkpointX = ld.spawnX; checkpointY = ld.spawnY;
+  document.getElementById('levelTitle').textContent = ld.name;
+  respawnPlayer(true);
+}
+
+function respawnPlayer(fromSpawn=false) {
+  if(fromSpawn) {
+    player.x = levelData.spawnX; player.y = levelData.spawnY;
+  } else {
+    player.x = checkpointX; player.y = checkpointY;
+  }
+  player.vx=0; player.vy=0; player.onGround=false; player.jumping=false; player.coyote=0; player.jumpBuffer=0;
+  playerDead=false; deathTimer=0; deathMsgShown=false;
+  document.getElementById('deathMsg').style.display='none';
+}
+
+function killPlayer() {
+  if(playerDead) return;
+  playerDead=true; deathTimer=0; deaths++;
+  document.getElementById('deathCount').textContent='Deaths: '+deaths;
+  playHonk();
+  showDeathMessage();
+  // Maybe jumpscare
+  if(Math.random()<0.3 && jumpScareCooldown<=0 && currentLevel>=4) doJumpScare();
+  else if(Math.random()<0.4 && currentLevel>=4) doGlitch();
+}
+
+function showDeathMessage() {
+  const el = document.getElementById('deathMsg');
+  el.textContent = DEATH_MESSAGES[Math.floor(Math.random()*DEATH_MESSAGES.length)];
+  el.style.display='block';
+  deathMsgShown=true;
+}
+
+function doJumpScare() {
+  jumpScareCooldown=300;
+  const el=document.getElementById('jumpScare');
+  el.style.display='flex';
+  el.querySelector('.jtext').style.fontSize=(60+Math.random()*40)+'px';
+  playBoom();
+  setTimeout(()=>{ el.style.display='none'; },600);
+}
+function doGlitch() {
+  const el=document.getElementById('glitch');
+  el.style.display='block';
+  setTimeout(()=>{ el.style.display='none'; },200);
+}
+
+function showTrollPopup(msg, dur=1800) {
+  const el=document.getElementById('trollPopup');
+  el.innerHTML=msg; el.style.display='block';
+  setTimeout(()=>{ el.style.display='none'; },dur);
+}
+
+// --- Physics constants ---
+const GRAVITY = 0.55;
+const JUMP_POWER = -13.5;
+const MOVE_SPEED = 4.5;
+const ACCEL = 0.85;
+const FRICTION = 0.78;
+const MAX_FALL = 18;
+
+function updatePlayer(dt) {
+  if(playerDead) {
+    deathTimer++;
+    if(deathTimer>90) { respawnPlayer(); }
+    return;
+  }
+
+  const left = keys['KeyA']||keys['ArrowLeft'];
+  const right = keys['KeyD']||keys['ArrowRight'];
+  const jumpPressed = keys['Space']||keys['ArrowUp']||keys['KeyW'];
+
+  // Jump buffer
+  if(jumpPressed) player.jumpBuffer=10;
+  else if(player.jumpBuffer>0) player.jumpBuffer--;
+
+  // Horizontal
+  if(left) player.vx = Math.max(player.vx - ACCEL, -MOVE_SPEED);
+  else if(right) player.vx = Math.min(player.vx + ACCEL, MOVE_SPEED);
+  else player.vx *= FRICTION;
+
+  // Gravity (floaty on ascent)
+  const floatFactor = (player.vy<0 && jumpPressed) ? 0.65 : 1.0;
+  player.vy = Math.min(player.vy + GRAVITY*floatFactor, MAX_FALL);
+
+  // Coyote time
+  if(player.onGround) player.coyote = 8;
+  else if(player.coyote>0) player.coyote--;
+
+  // Jump
+  if(player.jumpBuffer>0 && player.coyote>0 && player.vy>=0) {
+    player.vy = JUMP_POWER;
+    player.jumpBuffer=0; player.coyote=0;
+    playSpring();
+  }
+
+  // Move X
+  player.x += player.vx;
+  // Clamp to level
+  player.x = Math.max(0, Math.min(player.x, levelData.width - player.w));
+
+  // Collision X with platforms
+  player.onGround=false;
+  for(const p of platformsState) {
+    if(p.type!=='solid' || (p.disappear && !p.visible)) continue;
+    if(collidingXY(player.x, player.y+2, player.w, player.h-2, p.x, p.y, p.w, p.h)) {
+      if(player.vx>0) player.x=p.x-player.w;
+      else if(player.vx<0) player.x=p.x+p.w;
+      player.vx=0;
+    }
+  }
+  // Check invisible walls
+  for(const o of objects) {
+    if(o.type==='inviswall') {
+      if(collidingXY(player.x, player.y, player.w, player.h, o.x, o.y, o.w, o.h)) {
+        if(player.vx>0) player.x=o.x-player.w;
+        else if(player.vx<0) player.x=o.x+o.w;
+        player.vx=0;
+      }
+    }
+  }
+
+  // Move Y
+  player.y += player.vy;
+
+  // Collision Y with platforms
+  for(const p of platformsState) {
+    if(p.type!=='solid' || (p.disappear && !p.visible)) continue;
+    if(colliding(player, p)) {
+      if(player.vy>0 && player.y+player.h-player.vy <= p.y+4) {
+        player.y = p.y - player.h;
+        player.vy=0; player.onGround=true;
+        // Start disappear timer
+        if(p.disappear && p.visible && !p.stepping) { p.stepping=true; p.timer=0; }
+      } else if(player.vy<0) {
+        player.y = p.y+p.h;
+        player.vy=0;
+      }
+    }
+  }
+
+  // Update disappearing platforms
+  for(const p of platformsState) {
+    if(p.disappear) {
+      if(p.stepping) {
+        p.timer += 1/60;
+        if(p.timer >= p.delay && p.visible) {
+          p.visible=false; p.stepping=false; p.timer=0;
+          setTimeout(()=>{ p.visible=true; },3000);
+        }
+      }
+    }
+  }
+
+  // Fall off world
+  if(player.y > levelData.height + 50) killPlayer();
+
+  // Spike collision
+  for(const o of objects) {
+    if(o.type==='spike' && o.active) {
+      const sy = o.dir==='up' ? o.y : o.y;
+      if(collidingXY(player.x+4, player.y+4, player.w-8, player.h-4, o.x, sy, o.w, o.h-4)) {
+        killPlayer();
+      }
+    }
+  }
+
+  // Saw collision
+  for(const s of sawsState) {
+    const dx=player.x+player.w/2-s.x, dy=player.y+player.h/2-s.y;
+    if(Math.sqrt(dx*dx+dy*dy)<s.r+12) killPlayer();
+  }
+
+  // Coin collision
+  for(const c of coinsState) {
+    if(!c.collected && c.active) {
+      if(collidingXY(player.x, player.y, player.w, player.h, c.x-c.r, c.y-c.r, c.r*2, c.r*2)) {
+        c.collected=true;
+        if(c.trap) {
+          playBoom();
+          showTrollPopup("⚠️ COIN TRAP! 😈");
+          // Spawn spike at player
+          objects.push({type:'spike', x:player.x-10, y:player.y+player.h, w:50, h:16, active:true, dir:'up', temp:true});
+          setTimeout(()=>killPlayer(), 100);
+        } else {
+          playPickup();
+        }
+      }
+    }
+  }
+
+  // Checkpoint collision
+  for(const cp of checkpointsState) {
+    if(!cp.activated && collidingXY(player.x, player.y, player.w, player.h, cp.x, cp.y, cp.w, cp.h)) {
+      cp.activated=true;
+      if(cp.fake) {
+        showTrollPopup("CHECKPOINT! Going back to start 🤡", 2000);
+        playBoom();
+        setTimeout(()=>{ checkpointX=levelData.spawnX; checkpointY=levelData.spawnY; killPlayer(); },500);
+      } else {
+        checkpointX=cp.x; checkpointY=cp.y-player.h;
+        showTrollPopup("Real checkpoint! ...for now 😅",1500);
+        playPickup();
+      }
+    }
+  }
+
+  // Sign collision (trust me sign)
+  for(const o of objects) {
+    if(o.type==='sign') {
+      if(collidingXY(player.x, player.y, player.w, player.h, o.x, o.y, o.w, o.h)) {
+        if(!o.shown) { o.shown=true; showTrollPopup(o.text,2000); }
+      }
+    }
+  }
+
+  // Door / fake door
+  for(const o of objects) {
+    if(o.type==='door') {
+      if(collidingXY(player.x, player.y, player.w, player.h, o.x, o.y, o.w, o.h)) {
+        showTrollPopup("TELEPORTING... back to start! 😂",1500);
+        playBoom();
+        setTimeout(()=>{ player.x=levelData.spawnX; player.y=levelData.spawnY; },600);
+      }
+    }
+  }
+
+  // Speed pad
+  for(const o of objects) {
+    if(o.type==='speedpad') {
+      if(collidingXY(player.x, player.y+player.h-4, player.w, 4, o.x, o.y, o.w, o.h)) {
+        player.vx=o.vx; player.vy=o.vy;
+        playSpring();
+      }
+    }
+  }
+
+  // Flag collision
+  for(const o of objects) {
+    if(o.type==='flag') {
+      if(collidingXY(player.x, player.y, player.w, player.h, o.x, o.y, o.w, o.h)) {
+        if(o.fake) {
+          o.exploded=true;
+          showTrollPopup("💥 FAKE FLAG! BOOM! 😈",2000);
+          playBoom(); doGlitch();
+          setTimeout(()=>killPlayer(),300);
+        } else {
+          handleLevelComplete();
+        }
+      }
+    }
+  }
+
+  // Troll traps
+  for(const t of trapsState) {
+    if(t.type==='popupSpike' && !t.triggered && player.x>t.triggerX) {
+      t.triggered=true; t.visible=true;
+      showTrollPopup("Gotcha! 😈", 1500);
+    }
+    if(t.type==='popupSpike' && t.visible) {
+      if(collidingXY(player.x+4,player.y+4,player.w-8,player.h-4,t.x,t.y,t.w,t.h)) {
+        killPlayer();
+      }
+    }
+  }
+
+  // Popup spikes from step
+  for(const o of objects) {
+    if(o.type==='spike' && o.active && !o.temp) {
+      if(player.onGround && player.y+player.h<=o.y+2 && player.x+player.w>o.x && player.x<o.x+o.w) {
+        // ok
+      }
+    }
+  }
+
+  // Update saws
+  for(const s of sawsState) {
+    if(s.path && s.path.length>=2) {
+      s.t += s.speed/60;
+      const segs=s.path.length-1;
+      const total=s.t % (segs*2);
+      const fwd = total<segs;
+      const seg = fwd ? Math.floor(total) : Math.floor(segs*2-total);
+      const clamped = Math.min(seg, segs-1);
+      const a=s.path[clamped], b=s.path[clamped+1];
+      const pct = fwd ? (total-clamped) : (segs*2-total-seg);
+      s.x = a.x+(b.x-a.x)*pct;
+      s.y = a.y+(b.y-a.y)*pct;
+    }
+    s.rot = (s.rot||0)+(s.speed||1)*4*Math.PI/180;
+  }
+
+  // Level 9 scary random jumpscares
+  if(currentLevel===8 && Math.random()<0.002) doGlitch();
+
+  if(jumpScareCooldown>0) jumpScareCooldown--;
+
+  // Check if player far below
+  if(player.y > levelData.height+200) killPlayer();
+}
+
+function handleLevelComplete() {
+  if(winPhase!==0) return;
+  playPickup(); playPickup();
+  if(currentLevel===9) {
+    // FINAL LEVEL WIN
+    winPhase=1;
+    showTrollPopup("YOU WIN!! 🎉🎊", 2500);
+    setTimeout(()=>{
+      // Fake win - drop spikes
+      showTrollPopup("WAIT... 😈", 1000);
+      setTimeout(()=>{
+        doJumpScare();
+        killPlayer();
+        setTimeout(()=>{
+          winPhase=2;
+          showRealWin();
+        }, 2000);
+      }, 1200);
+    }, 2600);
+  } else {
+    showTrollPopup("Level Complete! 🎉 Next level is easier... 😈",2000);
+    setTimeout(()=>{
+      currentLevel++;
+      loadLevel(currentLevel);
+    }, 2200);
+  }
+}
+
+function showRealWin() {
+  const ws=document.getElementById('winScreen');
+  ws.style.display='flex';
+  ws.innerHTML=`
+    <h1>OK OK YOU WIN 😂🤡</h1>
+    <p>Deaths: ${deaths}</p>
+    <p style="font-size:16px;margin:10px 0;">You survived TRAP RUN... barely.</p>
+    <p style="font-size:14px;opacity:.8">You are either very skilled or very stubborn. Probably both. 🤣</p>
+    <button onclick="restartGame()">Play Again? 😈</button>
+  `;
+}
+
+function restartGame() {
+  deaths=0; currentLevel=0; winPhase=0;
+  document.getElementById('winScreen').style.display='none';
+  document.getElementById('deathCount').textContent='Deaths: 0';
+  loadLevel(0);
+}
+
+function colliding(a, b) {
+  return a.x<b.x+b.w && a.x+a.w>b.x && a.y<b.y+b.h && a.y+a.h>b.y;
+}
+function collidingXY(ax,ay,aw,ah, bx,by,bw,bh) {
+  return ax<bx+bw && ax+aw>bx && ay<by+bh && ay+ah>by;
+}
+
+// ---- RENDERING ----
+function drawBackground() {
+  const ld=levelData;
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,ld.bgGrad[0]); g.addColorStop(1,ld.bgGrad[1]);
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,W,H);
+
+  // Clouds
+  ctx.fillStyle='rgba(255,255,255,0.6)';
+  const clouds=[{x:200,y:60,r:30},{x:400,y:40,r:25},{x:650,y:80,r:35},{x:800,y:50,r:20}];
+  for(const c of clouds) {
+    const cx = (c.x - cam.x*0.3) % W;
+    ctx.beginPath(); ctx.arc(cx,c.y,c.r,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx+c.r*0.8,c.y-8,c.r*0.7,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx-c.r*0.8,c.y-5,c.r*0.6,0,Math.PI*2); ctx.fill();
+  }
+}
+
+function drawPlatform(p) {
+  if(p.disappear && !p.visible) return;
+  ctx.fillStyle = p.color || '#6bcb77';
+  if(p.disappear && p.stepping) {
+    const pct=p.timer/(p.delay||1);
+    ctx.globalAlpha=1-pct*0.6;
+  }
+  ctx.fillRect(p.x-cam.x, p.y-cam.y, p.w, p.h);
+  // Top shine
+  ctx.fillStyle='rgba(255,255,255,0.25)';
+  ctx.fillRect(p.x-cam.x, p.y-cam.y, p.w, 4);
+  ctx.globalAlpha=1;
+}
+
+function drawSpike(o) {
+  if(!o.active) return;
+  ctx.fillStyle='#e74c3c';
+  const n=Math.max(1,Math.floor(o.w/16));
+  const sw=o.w/n;
+  for(let i=0;i<n;i++) {
+    const sx=o.x-cam.x+i*sw;
+    ctx.beginPath();
+    ctx.moveTo(sx,o.y-cam.y+o.h);
+    ctx.lineTo(sx+sw/2,o.y-cam.y);
+    ctx.lineTo(sx+sw,o.y-cam.y+o.h);
+    ctx.closePath(); ctx.fill();
+  }
+}
+
+function drawSaw(s) {
+  const sx=s.x-cam.x, sy=s.y-cam.y;
+  ctx.save(); ctx.translate(sx,sy); ctx.rotate(s.rot||0);
+  ctx.fillStyle='#636e72';
+  ctx.beginPath(); ctx.arc(0,0,s.r,0,Math.PI*2); ctx.fill();
+  // Teeth
+  ctx.fillStyle='#b2bec3';
+  for(let i=0;i<8;i++) {
+    const a=i/8*Math.PI*2;
+    ctx.save(); ctx.rotate(a);
+    ctx.fillRect(-4,s.r-6,8,10);
+    ctx.restore();
+  }
+  ctx.fillStyle='#dfe6e9';
+  ctx.beginPath(); ctx.arc(0,0,s.r*0.4,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+function drawCoin(c) {
+  if(c.collected) return;
+  const grd = ctx.createRadialGradient(c.x-cam.x-2,c.y-cam.y-2,1,c.x-cam.x,c.y-cam.y,c.r);
+  grd.addColorStop(0,'#fdcb6e'); grd.addColorStop(1,'#e17055');
+  ctx.fillStyle=grd;
+  ctx.beginPath(); ctx.arc(c.x-cam.x,c.y-cam.y,c.r,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='rgba(255,255,255,0.5)';
+  ctx.beginPath(); ctx.arc(c.x-cam.x-2,c.y-cam.y-2,c.r*0.4,0,Math.PI*2); ctx.fill();
+}
+
+function drawCheckpoint(cp) {
+  const cx=cp.x-cam.x, cy=cp.y-cam.y;
+  ctx.fillStyle=cp.activated ? '#fdcb6e' : (cp.fake ? '#ff6b6b' : '#00b894');
+  ctx.fillRect(cx,cy,cp.w,cp.h);
+  ctx.fillStyle='#fff';
+  ctx.font='bold 11px Fredoka One,cursive';
+  ctx.textAlign='center';
+  ctx.fillText(cp.fake?'CP':'★',cx+cp.w/2,cy+cp.h/2+4);
+  ctx.textAlign='left';
+}
+
+function drawSign(o) {
+  const sx=o.x-cam.x, sy=o.y-cam.y;
+  ctx.fillStyle='#f9ca24';
+  ctx.fillRect(sx,sy,o.w,o.h);
+  ctx.strokeStyle='#f0932b'; ctx.lineWidth=2;
+  ctx.strokeRect(sx,sy,o.w,o.h);
+  ctx.fillStyle='#333';
+  ctx.font='9px Fredoka One,cursive';
+  ctx.textAlign='center';
+  ctx.fillText(o.text.slice(0,10),sx+o.w/2,sy+18);
+  ctx.fillText(o.text.slice(10),sx+o.w/2,sy+30);
+  ctx.textAlign='left';
+}
+
+function drawSpeedPad(o) {
+  const grd=ctx.createLinearGradient(o.x-cam.x,0,o.x-cam.x+o.w,0);
+  grd.addColorStop(0,'#00cec9'); grd.addColorStop(1,'#6c5ce7');
+  ctx.fillStyle=grd;
+  ctx.fillRect(o.x-cam.x,o.y-cam.y,o.w,o.h);
+  ctx.fillStyle='#fff';
+  ctx.font='10px Fredoka One,cursive';
+  ctx.textAlign='center';
+  ctx.fillText('>>BOOST<<',o.x-cam.x+o.w/2,o.y-cam.y+9);
+  ctx.textAlign='left';
+}
+
+function drawFlag(o) {
+  if(o.exploded) return;
+  const fx=o.x-cam.x, fy=o.y-cam.y;
+  ctx.fillStyle='#636e72'; ctx.fillRect(fx,fy,4,o.h);
+  ctx.fillStyle=o.fake?'#e74c3c':'#00b894';
+  ctx.beginPath(); ctx.moveTo(fx+4,fy); ctx.lineTo(fx+28,fy+12); ctx.lineTo(fx+4,fy+24); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#fff';
+  ctx.font='10px Fredoka One,cursive';
+  ctx.fillText(o.fake?'!':'★',fx+8,fy+16);
+}
+
+function drawTrap(t) {
+  if(t.type==='popupSpike' && t.visible) {
+    ctx.fillStyle='#e74c3c';
+    const n=Math.max(1,Math.floor(t.w/16));
+    const sw=t.w/n;
+    for(let i=0;i<n;i++) {
+      ctx.beginPath();
+      ctx.moveTo(t.x-cam.x+i*sw, t.y-cam.y+t.h);
+      ctx.lineTo(t.x-cam.x+i*sw+sw/2, t.y-cam.y);
+      ctx.lineTo(t.x-cam.x+i*sw+sw, t.y-cam.y+t.h);
+      ctx.closePath(); ctx.fill();
+    }
+  }
+}
+
+// Draw clown player
+function drawPlayer() {
+  if(playerDead && deathTimer>5) return;
+  const px=player.x-cam.x, py=player.y-cam.y;
+  const t=Date.now()/200;
+
+  // Body
+  ctx.fillStyle='#ff6b6b';
+  ctx.fillRect(px+4,py+14,player.w-8,player.h-14);
+  // Collar ruffle
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.ellipse(px+player.w/2,py+18,12,7,0,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#fdcb6e';
+  ctx.beginPath(); ctx.ellipse(px+player.w/2,py+18,8,5,0,0,Math.PI*2); ctx.fill();
+
+  // Head
+  ctx.fillStyle='#ffeaa7';
+  ctx.beginPath(); ctx.arc(px+player.w/2,py+10,13,0,Math.PI*2); ctx.fill();
+
+  // Hair (poofy)
+  const hairColors=['#e74c3c','#3498db','#f39c12'];
+  for(let i=0;i<3;i++) {
+    ctx.fillStyle=hairColors[i];
+    ctx.beginPath();
+    ctx.arc(px+6+i*7, py-2, 6+Math.sin(t+i)*1.5, 0, Math.PI*2);
+    ctx.fill();
+  }
+
+  // Eyes
+  ctx.fillStyle='#333';
+  ctx.beginPath(); ctx.arc(px+7,py+8,2.5,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px+21,py+8,2.5,0,Math.PI*2); ctx.fill();
+  // Shine
+  ctx.fillStyle='#fff';
+  ctx.beginPath(); ctx.arc(px+8,py+7,1,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(px+22,py+7,1,0,Math.PI*2); ctx.fill();
+
+  // Nose
+  ctx.fillStyle='#e74c3c';
+  ctx.beginPath(); ctx.arc(px+player.w/2,py+12,3.5,0,Math.PI*2); ctx.fill();
+
+  // Smile
+  ctx.strokeStyle='#333'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(px+player.w/2,py+12,7,0.2,Math.PI-0.2); ctx.stroke();
+
+  // Legs
+  ctx.fillStyle='#3498db';
+  const legOff=player.onGround?Math.sin(Date.now()/120)*3:0;
+  ctx.fillRect(px+4,py+player.h-10,8,10);
+  ctx.fillRect(px+player.w-12,py+player.h-10,8,10);
+  // Shoes
+  ctx.fillStyle='#e74c3c';
+  ctx.beginPath(); ctx.ellipse(px+8,py+player.h,8,4,0,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(px+player.w-8,py+player.h,8,4,0,0,Math.PI*2); ctx.fill();
+
+  // Arms
+  ctx.fillStyle='#ff6b6b';
+  const armSwing = player.onGround ? Math.sin(Date.now()/120)*15 : -30;
+  ctx.save(); ctx.translate(px+4,py+18); ctx.rotate((armSwing-10)*Math.PI/180);
+  ctx.fillRect(-3,0,6,12); ctx.restore();
+  ctx.save(); ctx.translate(px+player.w-4,py+18); ctx.rotate((-armSwing+10)*Math.PI/180);
+  ctx.fillRect(-3,0,6,12); ctx.restore();
+}
+
+function drawHUD() {
+  // Mini level progress bar
+  const prog=(player.x/levelData.width);
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.fillRect(10,H-20,200,8);
+  ctx.fillStyle='#00b894';
+  ctx.fillRect(10,H-20,200*prog,8);
+  ctx.fillStyle='#fff';
+  ctx.font='9px Fredoka One,cursive';
+  ctx.fillText('→ GOAL',220,H-13);
+}
+
+function render() {
+  ctx.clearRect(0,0,W,H);
+  if(!levelData) return;
+  drawBackground();
+
+  // Platforms
+  for(const p of platformsState) drawPlatform(p);
+
+  // Objects
+  for(const o of objects) {
+    if(o.type==='spike') drawSpike(o);
+    else if(o.type==='saw') drawSaw(o);
+    else if(o.type==='coin') drawCoin(o);
+    else if(o.type==='checkpoint') drawCheckpoint(o);
+    else if(o.type==='sign') drawSign(o);
+    else if(o.type==='speedpad') drawSpeedPad(o);
+    else if(o.type==='flag') drawFlag(o);
+    else if(o.type==='inviswall') {
+      // Draw subtle hint if level 5
+      if(currentLevel===4) {
+        ctx.fillStyle='rgba(180,140,255,0.08)';
+        ctx.fillRect(o.x-cam.x,o.y-cam.y,o.w,o.h);
+      }
+    }
+  }
+
+  // Traps
+  for(const t of trapsState) drawTrap(t);
+
+  drawPlayer();
+  drawHUD();
+
+  // Level 9 dark overlay
+  if(currentLevel===8) {
+    ctx.fillStyle='rgba(0,0,0,0.25)';
+    ctx.fillRect(0,0,W,H);
+  }
+}
+
+let lastTime=0;
+function gameLoop(ts) {
+  const dt=Math.min((ts-lastTime)/16.67, 3);
+  lastTime=ts;
+  if(gameStarted && levelData && winPhase===0) {
+    updatePlayer(dt);
+    updateCamera();
+  }
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+function startGame() {
+  document.getElementById('startScreen').style.display='none';
+  gameStarted=true;
+  currentLevel=0;
+  deaths=0;
+  winPhase=0;
+  loadLevel(0);
+  // Troll popup 3 seconds in
+  setTimeout(()=>{ if(gameStarted) showTrollPopup("Good luck... you'll need it 😈",2000); },3000);
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
